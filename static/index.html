@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Live STT Comparison — Vocalis &amp; GING Voice Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./static/styles.css" />
+</head>
+<body class="vocalis-lab">
+  <!-- Clean Top Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" x2="12" y1="19" y2="22"/>
+          </svg>
+        </span>
+        <div>
+          <div class="brand-name">Live STT Comparison</div>
+          <div class="brand-sub">GING Voice Lab · Isolated 4-thread CPU &amp; GPU workers</div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span id="server-status-pill" class="status-pill loading">
+          <span class="dot"></span>
+          <span id="server-status-text">Warming up models…</span>
+        </span>
+        <a href="../vocalis/" class="nav-link" target="_blank" rel="noopener">Vocalis ↗</a>
+        <a href="../voz-es/" class="nav-link" target="_blank" rel="noopener">Voz ES ↗</a>
+        <a href="../tts-bench/" class="nav-link" target="_blank" rel="noopener">TTS Bench ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Vocalis-Style Persistent Conversation Controls Bar -->
+    <section class="aac-controls-card" id="drop-zone">
+      <div class="aac-controls-row">
+        <!-- Main Vocalis Listen / Pause Toggle -->
+        <button id="mic-btn" class="aac-listen" type="button" aria-pressed="false">
+          <span id="mic-btn-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+          </span>
+          <span id="mic-btn-label">Start Listening</span>
+        </button>
+
+        <!-- Live Vocalis VoiceWave + Adaptive VAD Status -->
+        <div class="aac-hearing-status">
+          <div class="status-top-line">
+            <span id="master-wave" class="aac-voice-wave" aria-hidden="true">
+              <span class="aac-voice-wave-bar"></span>
+              <span class="aac-voice-wave-bar"></span>
+              <span class="aac-voice-wave-bar"></span>
+              <span class="aac-voice-wave-bar"></span>
+              <span class="aac-voice-wave-bar"></span>
+            </span>
+            <strong id="mic-status-text">Ready — click Start Listening or press Space</strong>
+            <span id="mic-timer" class="mono muted hidden">00:00</span>
+          </div>
+          <div class="meter-row">
+            <div class="level-track" title="Adaptive microphone level">
+              <div id="level-fill" class="level-fill"></div>
+              <div id="level-thresh" class="level-thresh" title="Adaptive speech threshold"></div>
+            </div>
+            <span id="vad-debug" class="mono muted">Adaptive VAD</span>
+          </div>
+        </div>
+
+        <!-- Prominent Language Segmented Switcher -->
+        <div class="lang-group" role="group" aria-label="Spoken Language">
+          <button type="button" class="seg-btn active" data-lang="auto" title="Auto-detect spoken language (ES / EN / EU)">Auto</button>
+          <button type="button" class="seg-btn" data-lang="es" title="Force Spanish (es)">ES</button>
+          <button type="button" class="seg-btn" data-lang="en" title="Force English (en)">EN</button>
+          <select id="lang-more" class="seg-select" title="Other languages">
+            <option value="">More…</option>
+            <option value="fr">FR</option>
+            <option value="de">DE</option>
+            <option value="it">IT</option>
+            <option value="pt">PT</option>
+          </select>
+        </div>
+
+        <!-- Mode Switcher: Live Stream vs Single-Clip Race -->
+        <div class="mode-group" role="tablist" aria-label="Mode">
+          <button id="mode-live-btn" class="seg-btn active" role="tab" aria-selected="true" type="button">Live Stream</button>
+          <button id="mode-race-btn" class="seg-btn" role="tab" aria-selected="false" type="button">Single-Clip Race</button>
+        </div>
+      </div>
+
+      <!-- Compact Secondary Controls Row -->
+      <div class="aac-controls-sub">
+        <div class="sub-left">
+          <label class="inline-opt" title="Inject calibrated ambient pink noise to stress-test models">
+            <span>Noise:</span>
+            <select id="noise-select">
+              <option value="clean" selected>Clean Mic</option>
+              <option value="15">+15 dB Light</option>
+              <option value="10">+10 dB Ambient</option>
+              <option value="5">+5 dB Café</option>
+              <option value="0">0 dB Heavy</option>
+            </select>
+          </label>
+
+          <label class="inline-opt check-opt" title="Enable Silero VAD inside faster-whisper (strongly recommended to prevent silence hallucinations)">
+            <input type="checkbox" id="vad-filter-toggle" checked />
+            <span>Whisper Silero VAD</span>
+          </label>
+
+          <label class="inline-opt check-opt" id="interim-opt-wrap" title="Stream live mid-sentence previews on fast models while speaking">
+            <input type="checkbox" id="interim-toggle" checked />
+            <span>Live word previews</span>
+          </label>
+
+          <label class="inline-opt check-opt hidden" id="autostop-opt-wrap" title="Auto-stop recording after silence in Single-Clip Race mode">
+            <input type="checkbox" id="autostop-toggle" />
+            <span>Auto-stop on pause</span>
+          </label>
+        </div>
+
+        <div class="sub-right">
+          <label class="tool-btn" title="Upload WAV, MP3, WebM, M4A, or OGG file">
+            Upload Audio
+            <input type="file" id="audio-upload" accept="audio/*" hidden />
+          </label>
+          <button id="rerun-btn" class="tool-btn" type="button" disabled title="Re-run all active models on the last audio clip">
+            ↻ Re-run Last Clip
+          </button>
+          <button id="clear-all-btn" class="tool-btn ghost" type="button" title="Clear all sentences and reset session">
+            Clear All
+          </button>
+        </div>
+      </div>
+
+      <!-- Optional Reference / Prompt Bar (visible in Race mode or expandable in Live mode) -->
+      <details id="ref-details" class="ref-details">
+        <summary>
+          <span>Ground truth &amp; test prompts <span class="muted">(optional — score live WER, word diffs &amp; negation safety)</span></span>
+          <span id="ref-active-indicator" class="ref-active-badge hidden">Active</span>
+        </summary>
+        <div class="ref-body">
+          <div id="prompt-pills" class="prompt-pills"></div>
+          <div class="ref-input-row">
+            <input
+              type="text"
+              id="ref-input"
+              placeholder="Optional: pick a prompt above or type what you actually said to compute WER / CER &amp; highlight word diffs…"
+              autocomplete="off"
+            />
+            <button id="ref-clear-btn" class="tool-btn ghost" type="button">Clear</button>
+          </div>
+        </div>
+      </details>
+
+      <!-- Last Audio Clip Bar (appears once audio exists) -->
+      <div id="clip-bar" class="clip-bar hidden">
+        <div class="clip-group">
+          <span class="clip-tag">Last clip</span>
+          <audio id="clip-audio" controls preload="metadata"></audio>
+          <span id="clip-stats" class="mono muted"></span>
+        </div>
+        <div id="noisy-audio-wrap" class="clip-group hidden">
+          <span class="clip-tag warn">Noisy input</span>
+          <audio id="noisy-audio" controls preload="metadata"></audio>
+        </div>
+      </div>
+    </section>
+
+    <!-- Compact Model Selector Strip -->
+    <section class="models-strip">
+      <div class="models-strip-head">
+        <div class="models-strip-title">
+          <span>Models</span>
+          <span id="active-count" class="mono muted">14 active</span>
+        </div>
+        <div class="preset-row">
+          <button class="preset-btn" data-preset="all" type="button" title="Select all 14 local models">All (14)</button>
+          <button class="preset-btn" data-preset="fast" type="button" title="Fast real-time models (Parakeet, Canary, FastConformer, Kroko, Vosk, Moonshine ES, Whisper GPU/Base/Tiny)">Real-Time Fast (10)</button>
+          <button class="preset-btn" data-preset="sherpa" type="button" title="All 6 sherpa-onnx models">sherpa-onnx (6)</button>
+          <button class="preset-btn" data-preset="cpu" type="button" title="All 13 CPU models (excluding GPU reference)">CPU Only (13)</button>
+          <button class="preset-btn" data-preset="top5" type="button" title="Parakeet ONNX, Parakeet sherpa, Canary-180M, FastConformer ES 1424, Whisper Large-v3 GPU">Top 5 ES</button>
+          <button class="preset-btn" data-preset="whisper" type="button" title="All 5 Whisper variants (Large-v3 GPU, Turbo, Small, Base, Tiny)">Whisper (5)</button>
+        </div>
+      </div>
+      <div id="model-pills" class="model-pills"></div>
+    </section>
+
+    <!-- Results Header & View Controls -->
+    <section class="workspace-section">
+      <div class="workspace-header">
+        <div class="workspace-title">
+          <h2 id="workspace-heading">Live Transcriptions</h2>
+          <span id="workspace-summary" class="mono muted">Speak naturally — each pause settles a new sentence across all models</span>
+        </div>
+        <div class="workspace-controls">
+          <!-- Layout switcher for scaling to many sentences -->
+          <div id="live-view-switcher" class="view-switcher" role="group" aria-label="Layout">
+            <button id="view-panels-btn" class="seg-btn active" type="button">Live Panels</button>
+            <button id="view-turns-btn" class="seg-btn" type="button">Synced Sentences</button>
+          </div>
+          <label class="inline-opt check-opt" id="expand-wrap" title="Expand panels to show full multi-sentence history without inner scrollbars">
+            <input type="checkbox" id="expand-panels-toggle" />
+            <span>Expand height</span>
+          </label>
+          <label class="inline-opt check-opt hidden" id="diff-wrap">
+            <input type="checkbox" id="show-diff-toggle" checked />
+            <span>Word Diff</span>
+          </label>
+          <label class="inline-opt">
+            <span>Sort:</span>
+            <select id="sort-select">
+              <option value="default">Default</option>
+              <option value="speed">Fastest First</option>
+              <option value="accuracy">Best WER</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <!-- 1. Vocalis-Style Live Transcription Panels Grid -->
+      <div id="panels-grid" class="panels-grid"></div>
+
+      <!-- 2. Synced Sentence-by-Sentence Comparison Matrix (scales cleanly to 20+ sentences) -->
+      <div id="synced-turns-view" class="synced-turns hidden"></div>
+    </section>
+
+    <!-- Session Leaderboard -->
+    <section id="leaderboard-section" class="leaderboard-card hidden">
+      <div class="leaderboard-head">
+        <div>
+          <h3>Session Speed &amp; Accuracy Summary</h3>
+          <p class="muted">Live averages across all spoken sentences in this session</p>
+        </div>
+        <div class="leaderboard-actions">
+          <button id="export-json-btn" class="tool-btn" type="button">Export JSON</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Hardware</th>
+              <th>Sentences</th>
+              <th>Avg Latency</th>
+              <th>Avg RTF</th>
+              <th>Fastest</th>
+              <th>Avg WER</th>
+              <th>Neg. Alerts</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboard-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>GING Voice Lab · Universidad Politécnica de Madrid</span>
+      <span>Each model runs in an isolated OS process pinned to 4 cores on a single NUMA socket · 100% local inference (14 models)</span>
+    </div>
+  </footer>
+
+  <script src="./static/app.js"></script>
+</body>
+</html>
